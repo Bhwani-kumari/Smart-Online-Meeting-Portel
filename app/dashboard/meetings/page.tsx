@@ -1,7 +1,7 @@
 'use client';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { io } from 'socket.io-client';
+import { io, Socket } from 'socket.io-client';
 import {
   Video, VideoOff, Mic, MicOff, Film,
   Maximize2, Minimize2, Settings, MessageSquare,
@@ -9,7 +9,22 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
-export default function MeetingsPage() {
+interface OfferPayload {
+  caller: string;
+  sdp: RTCSessionDescriptionInit;
+}
+
+interface AnswerPayload {
+  caller: string;
+  sdp: RTCSessionDescriptionInit;
+}
+
+interface IceCandidatePayload {
+  caller: string;
+  candidate: RTCIceCandidateInit;
+}
+
+function MeetingsClientPage() {
 
   /* ================= STATE ================= */
   const searchParams = useSearchParams();
@@ -17,7 +32,7 @@ export default function MeetingsPage() {
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
 
-  const [muted, setMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
   const [recording, setRecording] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -48,7 +63,7 @@ export default function MeetingsPage() {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
-  const socketRef = useRef<any>(null);
+  const socketRef = useRef<Socket | null>(null);
   const myIdRef = useRef<string>('');
   const peersRef = useRef<{ [key: string]: RTCPeerConnection }>({});
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -69,6 +84,7 @@ export default function MeetingsPage() {
     setMeetingLink(link);
     setMeetingLinkInput(link); // Pre-fill the input for sending invites
 
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -109,7 +125,7 @@ export default function MeetingsPage() {
               const workbook = XLSX.read(data, { type: 'array' });
               const sheetName = workbook.SheetNames[0];
               const worksheet = workbook.Sheets[sheetName];
-              const json: any[] = XLSX.utils.sheet_to_json(worksheet);
+              const json: { [key: string]: string }[] = XLSX.utils.sheet_to_json(worksheet);
 
               // Assuming the email column is named 'email' or 'Email'
               const emails = json.map(row => row.email || row.Email).filter(Boolean);
@@ -164,7 +180,7 @@ export default function MeetingsPage() {
 
     peer.onicecandidate = (e) => {
       if (e.candidate) {
-        socketRef.current.emit('ice-candidate', { target: targetId, candidate: e.candidate });
+        socketRef.current?.emit('ice-candidate', { target: targetId, candidate: e.candidate });
       } 
     };
 
@@ -210,7 +226,7 @@ export default function MeetingsPage() {
     });
     socketRef.current = socket;
 
-    socket.on('connect_error', (err: any) => {
+    socket.on('connect_error', (err: Error) => {
       console.error('Socket connection error:', err);
     });
 
@@ -230,7 +246,7 @@ export default function MeetingsPage() {
       socket.emit('offer', { target: userId, sdp: offer });
     });
 
-    socket.on('offer', async (payload: any) => {
+    socket.on('offer', async (payload: OfferPayload) => {
       const peer = createPeerConnection(payload.caller, stream);
       await peer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
       const answer = await peer.createAnswer();
@@ -238,12 +254,12 @@ export default function MeetingsPage() {
       socket.emit('answer', { target: payload.caller, sdp: answer });
     });
 
-    socket.on('answer', async (payload: any) => {
+    socket.on('answer', async (payload: AnswerPayload) => {
       const peer = peersRef.current[payload.caller];
       if (peer) await peer.setRemoteDescription(new RTCSessionDescription(payload.sdp));
     });
 
-    socket.on('ice-candidate', async (payload: any) => {
+    socket.on('ice-candidate', async (payload: IceCandidatePayload) => {
       const peer = peersRef.current[payload.caller];
       if (peer && payload.candidate) await peer.addIceCandidate(new RTCIceCandidate(payload.candidate));
     });
@@ -264,8 +280,11 @@ export default function MeetingsPage() {
 
   /* ================= BASIC CONTROLS ================= */
   const toggleMute = () => {
-    streamRef.current?.getAudioTracks().forEach(t => t.enabled = muted);
-    setMuted(!muted);
+    const newMutedState = !isMuted;
+    // Always toggle the microphone from the original camera stream
+    cameraStreamRef.current?.getAudioTracks().forEach(t => t.enabled = !newMutedState);
+    // Update the state to reflect the new muted status for the UI
+    setIsMuted(newMutedState);
   };
 
   const toggleCamera = () => {
@@ -293,20 +312,26 @@ export default function MeetingsPage() {
   const toggleScreenShare = async () => {
     if (!screenSharing) {
       const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-      streamRef.current = screenStream;
-      videoRef.current!.srcObject = screenStream;
-      setScreenSharing(true);
+      if (videoRef.current) {
+        streamRef.current = screenStream;
+        videoRef.current.srcObject = screenStream;
+        setScreenSharing(true);
+      }
 
       screenStream.getVideoTracks()[0].onended = () => {
-        videoRef.current!.srcObject = cameraStreamRef.current;
-        streamRef.current = cameraStreamRef.current;
-        setScreenSharing(false);
+        if (videoRef.current) {
+          videoRef.current.srcObject = cameraStreamRef.current;
+          streamRef.current = cameraStreamRef.current;
+          setScreenSharing(false);
+        }
       };
     } else {
       streamRef.current?.getTracks().forEach(t => t.stop());
-      videoRef.current!.srcObject = cameraStreamRef.current;
-      streamRef.current = cameraStreamRef.current;
-      setScreenSharing(false);
+      if (videoRef.current) {
+        videoRef.current.srcObject = cameraStreamRef.current;
+        streamRef.current = cameraStreamRef.current;
+        setScreenSharing(false);
+      }
     }
     setShowSettings(false);
   };
@@ -326,6 +351,7 @@ export default function MeetingsPage() {
       // --- Recording a grid view of all participants is more complex and would require using a Canvas. ---
 
       // ✅ 1. Setup Audio Mixing (Mix Local Mic + All Remote Audios)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioContext) {
         alert('Audio mixing for recording is not supported in your browser.');
@@ -414,18 +440,44 @@ export default function MeetingsPage() {
   };
 
   const stopMeeting = () => {
+    // 1. Stop all media tracks
     streamRef.current?.getTracks().forEach(t => t.stop());
     cameraStreamRef.current?.getTracks().forEach(t => t.stop());
+    if (videoRef.current) videoRef.current.srcObject = null;
+    streamRef.current = null;
+    cameraStreamRef.current = null;
 
+    // 2. Stop recording if it's active
+    if (recorderRef.current && recorderRef.current.state === 'recording') {
+      recorderRef.current.stop();
+    }
+    recorderRef.current = null;
+    chunksRef.current = [];
+    if (audioContextRef.current) {
+        audioContextRef.current.close();
+        audioContextRef.current = null;
+    }
+    mediaStreamDestinationRef.current = null;
+
+    // 3. Disconnect socket
     if (socketRef.current) {
       socketRef.current.disconnect();
+      socketRef.current = null;
     }
+
+    // 4. Close all peer connections
     Object.values(peersRef.current).forEach(peer => peer.close());
     peersRef.current = {};
 
+    // 5. Reset all relevant state variables
     setRemoteStreams([]);
     setMessages([]);
     setJoined(false);
+    setIsMuted(false);
+    setCameraOn(true);
+    setRecording(false);
+    setScreenSharing(false);
+    setFullscreen(false);
   };
 
   /* ================= UI ================= */
@@ -472,7 +524,7 @@ export default function MeetingsPage() {
 
             {/* CONTROLS */}
             <div className={`fixed bottom-6 left-1/2 transform -translate-x-1/2 z-50 flex justify-center gap-4 bg-white/90 p-3 rounded-full shadow-lg`}>
-            <IconBtn onClick={toggleMute}>{muted ? <MicOff /> : <Mic />}</IconBtn>
+            <IconBtn onClick={toggleMute}>{isMuted ? <MicOff /> : <Mic />}</IconBtn>
             <IconBtn onClick={toggleCamera}>{cameraOn ? <Video /> : <VideoOff />}</IconBtn>
             <IconBtn onClick={toggleFullscreen}>
               {fullscreen ? <Minimize2 /> : <Maximize2 />}
@@ -489,7 +541,7 @@ export default function MeetingsPage() {
 
               {showSettings && (
                 <div className="absolute bottom-full mb-2 bg-white text-black rounded shadow-xl w-64 text-left z-20 max-h-60 overflow-y-auto border border-gray-200">
-                  <MenuBtn onClick={toggleMute}><Mic size={16}/> Mic On/Off</MenuBtn>
+                  <MenuBtn onClick={toggleMute}><Mic size={16}/> {isMuted ? 'Unmute' : 'Mute'}</MenuBtn>
                   <MenuBtn onClick={toggleCamera}><Video size={16}/> Camera On/Off</MenuBtn>
                   <MenuBtn onClick={toggleScreenShare}><Monitor size={16}/> Screen Share</MenuBtn>
                   <MenuBtn onClick={toggleRecording}>
@@ -697,4 +749,15 @@ function IconBtn({ children, onClick, danger = false }: { children: React.ReactN
 
 function MenuBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return <button onClick={onClick} className="menu-btn">{children}</button>;
+}
+
+export default function MeetingsPage() {
+  // Wrap the component that uses `useSearchParams` in a Suspense boundary.
+  // This allows the rest of the page to be statically rendered if possible,
+  // while the dynamic part loads on the client.
+  return (
+    <Suspense fallback={<div className="flex h-screen w-full items-center justify-center text-xl">Loading Meeting...</div>}>
+      <MeetingsClientPage />
+    </Suspense>
+  );
 }
