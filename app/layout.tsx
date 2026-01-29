@@ -1,8 +1,8 @@
-import "./globals.css";
+import './globals.css';
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "My Hotel App",
+  title: "My Metting App",
   description: "Hotel Management Dashboard using Next.js + Tailwind + TypeScript",
 };
 
@@ -17,3 +17,4 @@ export default function RootLayout({
     </html>
   );
 }
+ 

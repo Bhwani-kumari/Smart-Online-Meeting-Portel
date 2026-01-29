@@ -1,11 +1,15 @@
 'use client';
 import { useState } from 'react';
-import { Home, Users, Video, FolderPlus, Settings } from 'lucide-react';
+import {
+  Home, Users, Video, FolderPlus, Settings,
+  ChevronLeft, ChevronRight
+} from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
 export default function DashboardPage() {
   const [active, setActive] = useState('home');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const menu = [
     { id: 'home', name: 'Dashboard', icon: <Home size={20} />, path: '/dashboard' },
@@ -17,45 +21,69 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen flex bg-blue-50">
-      {/* Sidebar */}
-      <div className="w-20 md:w-60 bg-blue-700 text-white flex flex-col p-4 space-y-4">
-        <h2 className="text-lg md:text-xl font-bold mb-4 text-center hidden md:block">My Meeting</h2>
 
+      {/* ===== SIDEBAR ===== */}
+      <div
+        className={`bg-blue-700 flex flex-col p-4 space-y-3 transition-all duration-300
+          ${sidebarOpen ? 'w-20 md:w-60' : 'w-16'}
+        `}
+      >
+        {/* TITLE */}
+        {sidebarOpen && (
+          <h2 className="text-lg md:text-xl font-bold mb-2 text-center hidden md:block text-white">
+            My Meeting
+          </h2>
+        )}
+
+        {/* SIDEBAR TOGGLE */}
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="self-end mb-3 bg-white text-blue-700 p-2 rounded-full shadow"
+        >
+          {sidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+        </button>
+
+        {/* MENU ITEMS */}
         {menu.map((item) => (
           <Link href={item.path} key={item.id}>
             <button
               onClick={() => setActive(item.id)}
-              className={`flex items-center gap-3 p-3 rounded-lg hover:bg-blue-600 transition w-full ${
-                active === item.id ? 'bg-blue-600' : ''
-              }`}
+              className={`flex items-center gap-3 p-3 rounded-lg transition w-full
+                bg-white text-blue-700 hover:bg-blue-100
+                ${active === item.id ? 'ring-2 ring-blue-400' : ''}
+              `}
             >
               {item.icon}
-              <span className="hidden md:block">{item.name}</span>
+              {sidebarOpen && (
+                <span className="hidden md:block">{item.name}</span>
+              )}
             </button>
           </Link>
         ))}
       </div>
 
-      {/* Main content */}
-      <div className="flex-1 flex items-center justify-center p-8">
+      {/* ===== MAIN CONTENT ===== */}
+      <div className="flex-1 relative">
         {active === 'home' && (
-          <div className="text-center">
-            <h1 className="text-3xl font-bold text-blue-700 mb-6">
-              Welcome to Meeting Dashboard!
-            </h1>
+          <div className="relative w-full h-full">
             <Image
               src="/meeting.png"
               alt="Meeting"
-              width={700}
-              height={400}
-              className="rounded-xl shadow-lg"
+              fill
+              priority
+              className="object-cover"
             />
-            <p className="mt-4 text-gray-700 text-lg">
-              Manage your meetings easily here.
-            </p>
+
+            <div className="absolute inset-0 flex items-center justify-center">
+              <h1 className="text-4xl md:text-5xl font-bold text-white
+                             bg-black/40 px-6 py-4 rounded-xl">
+                Welcome to Meeting Dashboard!
+              </h1>
+            </div>
           </div>
         )}
       </div>
+
     </div>
   );
 }
