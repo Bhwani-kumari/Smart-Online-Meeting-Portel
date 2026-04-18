@@ -1,0 +1,24 @@
+{
+  "users": [
+    {
+      "name": "Nishu Bharti",
+      "dob": "2026-03-05",
+      "phone": "09942685771",
+      "email": "bhwani@gmail.com",
+      "passwordHash": "8b081110b3cd7b6459fb7cd9a32aa9a0e1aabce1481684210a7fcf8a2ec05624",
+      "createdAt": "2026-03-09T06:47:22.693Z",
+      "updatedAt": "2026-03-09T06:47:22.693Z"
+    },
+    {
+      "name": "Nishu Bharti",
+      "dob": "2026-03-05",
+      "phone": "09942685771",
+      "email": "kbhwani123@gmail.com",
+      "passwordHash": "8b081110b3cd7b6459fb7cd9a32aa9a0e1aabce1481684210a7fcf8a2ec05624",
+      "createdAt": "2026-03-09T06:48:27.769Z",
+      "updatedAt": "2026-03-09T06:48:27.769Z"
+    }
+  ],
+  "participants": [],
+  "recordings": []
+}

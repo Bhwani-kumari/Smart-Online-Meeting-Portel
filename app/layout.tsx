@@ -1,5 +1,6 @@
 import './globals.css';
 import type { Metadata } from "next";
+import ClientLayout from './ClientLayout';
 
 export const metadata: Metadata = {
   title: "My Metting App",
@@ -13,7 +14,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="bg-gray-50">{children}</body>
+      <body>
+        <ClientLayout>{children}</ClientLayout>
+      </body>
     </html>
   );
 }
